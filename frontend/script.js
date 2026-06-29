@@ -19,7 +19,7 @@ const newBtn = document.getElementById('newBtn');
 
 recordBtn.addEventListener('click', toggleRecording);
 
-async function toggleRecording() {
+function toggleRecording() {
     if (!isRecording) {
         startRecording();
     } else {
@@ -28,10 +28,10 @@ async function toggleRecording() {
 }
 
 async function startRecording() {
+    recordBtn.disabled = true;
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        
-        // Detect supported mime types
+
         const types = [
             'audio/webm;codecs=opus',
             'audio/webm',
@@ -40,7 +40,7 @@ async function startRecording() {
             'audio/mp4'
         ];
         const mimeType = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
-        
+
         console.log("Using MIME type:", mimeType);
         mediaRecorder = new MediaRecorder(stream, { mimeType });
         audioChunks = [];
@@ -52,6 +52,9 @@ async function startRecording() {
         };
 
         mediaRecorder.onstop = async () => {
+            // Stop mic stream so browser tab stops showing recording indicator
+            mediaRecorder.stream.getTracks().forEach(t => t.stop());
+
             const finalType = mimeType.split(';')[0] || 'audio/webm';
             const audioBlob = new Blob(audioChunks, { type: finalType });
             console.log(`Sending blob: ${audioBlob.size} bytes, type: ${finalType}`);
@@ -60,6 +63,7 @@ async function startRecording() {
 
         mediaRecorder.start();
         isRecording = true;
+        recordBtn.setAttribute('aria-pressed', 'true');
         recordBtn.classList.add('recording');
         micIcon.classList.remove('fa-microphone');
         micIcon.classList.add('fa-stop');
@@ -69,12 +73,17 @@ async function startRecording() {
     } catch (err) {
         console.error("Error accessing microphone:", err);
         statusText.innerText = "Error: Could not access microphone";
+    } finally {
+        recordBtn.disabled = false;
     }
 }
 
 function stopRecording() {
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+
     mediaRecorder.stop();
     isRecording = false;
+    recordBtn.setAttribute('aria-pressed', 'false');
     recordBtn.classList.remove('recording');
     micIcon.classList.add('fa-microphone');
     micIcon.classList.remove('fa-stop');
@@ -109,20 +118,6 @@ async function sendToBackend(blob) {
     }
 }
 
-/**
- * Polls a Pollinations image URL via fetch() with retries.
- * Pollinations generates images lazily — the first request triggers generation
- * and can take 15–30s. We retry until we get a successful image response.
- *
- * @param {string} url        - The Pollinations image URL
- * @param {number} maxRetries - How many times to retry (default 20)
- * @param {number} delay      - Delay between retries in ms (default 2000)
- * @returns {Promise<string>} - Resolves with an object URL for the image blob
- */
-/**
- * Waits for an image to load via an Image object.
- * This is more robust against CORS/WAF issues than fetch().
- */
 async function displayResult(data) {
     transcriptionBox.innerText = `"${data.transcription}"`;
     statusText.innerText = "Processing your creation...";
@@ -134,22 +129,20 @@ async function displayResult(data) {
     try {
         if (!data.image_url) throw new Error("No image URL received");
 
-        // Prepend API_BASE_URL if the URL is a relative path
-        const fullImageUrl = data.image_url.startsWith('/') 
-            ? `${API_BASE_URL}${data.image_url}` 
+        const fullImageUrl = data.image_url.startsWith('/')
+            ? `${API_BASE_URL}${data.image_url}`
             : data.image_url;
 
         console.log("Loading image from:", fullImageUrl);
 
-        // Since the backend already downloaded it, it should load instantly
+        generatedImage.alt = `AI generated image for: ${data.transcription}`;
         generatedImage.src = fullImageUrl;
 
-        // Reveal result after a tiny delay to ensure the browser paints
         generatedImage.onload = () => {
             loadingState.classList.add('hidden');
             resultSection.classList.remove('hidden');
             statusText.innerText = "Done! Here is your creation.";
-            
+
             setTimeout(() => {
                 resultSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }, 100);
@@ -169,13 +162,11 @@ async function displayResult(data) {
     }
 }
 
-// Download via blob to bypass CORS on external CDN URLs
 downloadBtn.addEventListener('click', async () => {
     const src = generatedImage.src;
     if (!src) return;
 
     try {
-        // If already a blob URL, fetch it directly; otherwise re-fetch
         const response = await fetch(src);
         const blob = await response.blob();
         const blobUrl = URL.createObjectURL(blob);
@@ -216,9 +207,9 @@ shareBtn.addEventListener('click', async () => {
 
 newBtn.addEventListener('click', () => {
     resultSection.classList.add('hidden');
-    transcriptionBox.innerText = '';
     transcriptionBox.innerHTML = '<span class="placeholder-text">Your spoken prompt will appear here...</span>';
     statusText.innerText = "Click to start speaking";
     generatedImage.src = '';
+    generatedImage.alt = '';
     generatedImage.dataset.originalUrl = '';
 });
