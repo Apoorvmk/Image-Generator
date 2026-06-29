@@ -26,16 +26,6 @@
 
 ---
 
-## 🖼️ Demo
-
-> Speak a prompt like *"A futuristic city at sunset with flying cars"* and watch it come to life.
-
-<p align="center">
-  <img src="demo_screenshot.png" alt="VocalVision App Screenshot" width="750"/>
-</p>
-
----
-
 ## 🗂️ Project Structure
 
 
